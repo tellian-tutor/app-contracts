@@ -1,0 +1,989 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Test Processing Service",
+    "description": "LLM-based answer evaluation microservice",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "Liveness probe. Returns 200 if the process is alive.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Ready",
+        "description": "Readiness probe. Checks Redis connectivity and provider configuration.",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/evaluate": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Evaluate",
+        "description": "Evaluate a student answer against a question.",
+        "operationId": "evaluate_v1_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/overview": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Generate Overview",
+        "description": "Generate a holistic final test overview.",
+        "operationId": "generate_overview_v1_overview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnswerSchema": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Text",
+            "description": "Student answer text."
+          },
+          "data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data",
+            "description": "Structured answer data (messages, etc.)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "AnswerSchema",
+        "description": "Student answer data."
+      },
+      "ContextSchema": {
+        "properties": {
+          "org_id": {
+            "type": "string",
+            "title": "Org Id",
+            "description": "Organization UUID."
+          },
+          "test_id": {
+            "type": "string",
+            "title": "Test Id",
+            "description": "Test UUID."
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id",
+            "description": "User UUID."
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "Session UUID."
+          }
+        },
+        "type": "object",
+        "required": [
+          "org_id",
+          "test_id",
+          "user_id",
+          "session_id"
+        ],
+        "title": "ContextSchema",
+        "description": "Session and organization context."
+      },
+      "EvaluateRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "UUID v4 for tracing."
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key",
+            "description": "Deterministic key for deduplication."
+          },
+          "locale": {
+            "type": "string",
+            "title": "Locale",
+            "description": "BCP 47 locale for feedback language.",
+            "default": "en"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id",
+            "description": "Task UUID."
+          },
+          "question": {
+            "$ref": "#/components/schemas/QuestionSchema"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/AnswerSchema"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ContextSchema"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "LLM provider override. MVP: only 'openrouter' supported."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "Model override (e.g. 'openai/gpt-4o-mini')."
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt",
+            "description": "Full system prompt override. Replaces the default prompt template."
+          },
+          "previous_tasks": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PreviousTaskSchema"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Tasks",
+            "description": "Previous task results from this session for cumulative context."
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "task_id",
+          "question",
+          "answer",
+          "context"
+        ],
+        "title": "EvaluateRequest",
+        "description": "Top-level evaluation request."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "OverviewContextSchema": {
+        "properties": {
+          "org_id": {
+            "type": "string",
+            "title": "Org Id",
+            "description": "Organization UUID."
+          },
+          "user_id": {
+            "type": "string",
+            "title": "User Id",
+            "description": "User UUID."
+          }
+        },
+        "type": "object",
+        "required": [
+          "org_id",
+          "user_id"
+        ],
+        "title": "OverviewContextSchema",
+        "description": "Context for overview generation."
+      },
+      "OverviewRequest": {
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "UUID v4 for tracing."
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "Session UUID."
+          },
+          "test_id": {
+            "type": "string",
+            "title": "Test Id",
+            "description": "Test UUID."
+          },
+          "locale": {
+            "type": "string",
+            "title": "Locale",
+            "description": "BCP 47 locale for feedback language.",
+            "default": "en"
+          },
+          "test_info": {
+            "$ref": "#/components/schemas/TestInfoSchema"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewTaskSchema"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Tasks"
+          },
+          "completed_tasks": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Completed Tasks"
+          },
+          "total_tasks": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Total Tasks"
+          },
+          "overview_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview Instructions",
+            "description": "Test-specific instructions for overview AI (i18n)."
+          },
+          "replace_score": {
+            "type": "boolean",
+            "title": "Replace Score",
+            "description": "Whether AI should suggest a replacement score.",
+            "default": false
+          },
+          "context": {
+            "$ref": "#/components/schemas/OverviewContextSchema"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "request_id",
+          "session_id",
+          "test_id",
+          "test_info",
+          "tasks",
+          "completed_tasks",
+          "total_tasks",
+          "context"
+        ],
+        "title": "OverviewRequest",
+        "description": "Request for final test overview generation."
+      },
+      "OverviewTaskEvaluation": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "feedback": {
+            "type": "string",
+            "title": "Feedback",
+            "default": ""
+          },
+          "reasoning": {
+            "type": "string",
+            "title": "Reasoning",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "OverviewTaskEvaluation",
+        "description": "Evaluation result for a task in overview."
+      },
+      "OverviewTaskSchema": {
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Order",
+            "description": "1-based task order in session."
+          },
+          "question_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Question Text",
+            "description": "Question text (i18n dict or string)."
+          },
+          "question_type": {
+            "type": "string",
+            "title": "Question Type",
+            "description": "Question type.",
+            "default": "open_text"
+          },
+          "answer_text": {
+            "type": "string",
+            "title": "Answer Text",
+            "description": "Student's final answer."
+          },
+          "pre_commitment_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Commitment Text",
+            "description": "Initial answer before AI hint."
+          },
+          "ai_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewTaskSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverviewTaskEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "order",
+          "question_text",
+          "answer_text"
+        ],
+        "title": "OverviewTaskSchema",
+        "description": "Full task data for overview generation."
+      },
+      "OverviewTaskSuggestion": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "shown_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown At"
+          }
+        },
+        "type": "object",
+        "title": "OverviewTaskSuggestion",
+        "description": "AI suggestion shown for a task in overview."
+      },
+      "PreviousTaskEvaluation": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "feedback": {
+            "type": "string",
+            "title": "Feedback",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "PreviousTaskEvaluation",
+        "description": "Evaluation result for a previous task."
+      },
+      "PreviousTaskSchema": {
+        "properties": {
+          "order": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Order",
+            "description": "1-based task order in session."
+          },
+          "question_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Question Text",
+            "description": "Question text (i18n dict or string)."
+          },
+          "answer_text": {
+            "type": "string",
+            "title": "Answer Text",
+            "description": "Student's final answer."
+          },
+          "pre_commitment_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Commitment Text",
+            "description": "Initial answer before AI hint."
+          },
+          "ai_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreviousTaskSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreviousTaskEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "order",
+          "question_text",
+          "answer_text"
+        ],
+        "title": "PreviousTaskSchema",
+        "description": "Context from a previously completed task in the same session."
+      },
+      "PreviousTaskSuggestion": {
+        "properties": {
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "shown_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown At"
+          }
+        },
+        "type": "object",
+        "title": "PreviousTaskSuggestion",
+        "description": "AI suggestion shown for a previous task."
+      },
+      "QuestionSchema": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Text",
+            "description": "Question text. Plain string or i18n object."
+          },
+          "type": {
+            "$ref": "#/components/schemas/QuestionType",
+            "description": "Question type."
+          },
+          "correct_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correct Answer",
+            "description": "Correct answer. Required for multiple_choice."
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url",
+            "description": "URL to question image."
+          },
+          "options": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Options",
+            "description": "Answer options for multiple_choice."
+          },
+          "ai_context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Context",
+            "description": "Task-specific AI evaluation context."
+          },
+          "ai_instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Instructions",
+            "description": "Test-level AI evaluation instructions."
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata",
+            "description": "Extra question data (legacy compatibility)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "type"
+        ],
+        "title": "QuestionSchema",
+        "description": "Question data within an evaluation request."
+      },
+      "QuestionType": {
+        "type": "string",
+        "enum": [
+          "open_text",
+          "chat",
+          "multiple_choice",
+          "text_input"
+        ],
+        "title": "QuestionType",
+        "description": "Supported question types."
+      },
+      "TestInfoSchema": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            ],
+            "title": "Name",
+            "description": "Test name (i18n)."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "Test description (i18n)."
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions",
+            "description": "Test instructions (i18n)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "TestInfoSchema",
+        "description": "Test metadata for overview generation."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}
